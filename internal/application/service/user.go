@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -1904,6 +1905,12 @@ func (s *userService) fetchOIDCUserInfo(ctx context.Context, endpoint, accessTok
 	if err := json.NewDecoder(resp.Body).Decode(&claims); err != nil {
 		return nil, err
 	}
+	// 兼容包壳格式的 userinfo 响应（如 qjyy 的 {"code":0,"message":"success","data":{...}}）：
+	// 业务字段位于 data 内，剥掉外层后返回 data 作为 claims。
+	// 标准 OIDC userinfo 为扁平 JSON（无 data 字段），行为保持不变。
+	if data, ok := claims["data"].(map[string]interface{}); ok {
+		return data, nil
+	}
 	return claims, nil
 }
 
@@ -2248,7 +2255,7 @@ func sanitizeUsernameCandidate(value string) string {
 	var b strings.Builder
 	lastDash := false
 	for _, r := range value {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_' || r == '.' {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || r == '.' {
 			b.WriteRune(r)
 			lastDash = false
 			continue
